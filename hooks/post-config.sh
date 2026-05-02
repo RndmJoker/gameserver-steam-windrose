@@ -12,7 +12,8 @@
 # ============================================================
 
 SERVER_DIR="${STEAM_INSTALL_DIR:-/home/steam/serverdata}"
-CONFIG_FILE="${SERVER_DIR}/ServerDescription.json"
+# Windrose reads ServerDescription.json from the R5/ subdirectory
+CONFIG_FILE="${SERVER_DIR}/R5/ServerDescription.json"
 
 # ── Generate ServerDescription.json ─────────────────────────
 # Only generate if server files exist (after SteamCMD download)
