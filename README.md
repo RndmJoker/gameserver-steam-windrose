@@ -3,7 +3,7 @@
 A fully dockerized Windrose dedicated server that automatically downloads,
 installs, updates, and configures itself on every start. Just run it.
 
-- Platform: **Windows (via Wine)**
+- Platform: **Windows (via Wine)** -- no native Linux server available
 - Steam App ID: `4129620`
 - Game Version: automatically updated via SteamCMD
 
@@ -63,10 +63,26 @@ services:
       - serverdata:/home/steam/serverdata
       - serverconfig:/home/steam/serverconfig
     environment:
+      - GAME_ARGS=-log -nullrhi
       - UseDirectConnection=true
       - DirectConnectionServerPort=7777
       - MaxPlayerCount=4
       - UserSelectedRegion=EU
+      # Uncomment and adjust any setting you want to change.
+      # All other settings use official defaults.
+      #
+      # ── Server Identity ────────────────────────────────────
+      # - ServerName=My Windrose Server
+      # - Password=
+      #
+      # ── World Settings ─────────────────────────────────────
+      # - WorldName=The Archipelago
+      # - WorldPresetType=Medium
+      #
+      # ── Difficulty ──────────────────────────────────────────
+      # - MobHealthMultiplier=1.0
+      # - MobDamageMultiplier=1.0
+      # - CombatDifficulty=Normal
 
 volumes:
   serverdata:
@@ -85,10 +101,11 @@ docker compose up -d
 ```
 
 This will:
-1. Pull the image from the registry (first time only)
-2. Download the game server via SteamCMD with Wine (first time only)
-3. Generate `ServerDescription.json` from your environment settings
-4. Start the server via Wine
+1. Pull the image from the registry (~1.5 GB download, first time only)
+2. Initialize Wine prefix with Mono and Gecko (~60 seconds, first time only)
+3. Download the game server via SteamCMD (~3 GB, first time only)
+4. Generate `ServerDescription.json` from your environment settings
+5. Start the server via Wine
 
 ### 4. Watch the progress
 
@@ -96,6 +113,20 @@ This will:
 docker compose logs -f
 ```
 
+Wait until you see:
+
+```
+[steam-server] Server started (PID: ..., Wine)
+```
+
+That means the server process is running. The UE5 engine needs an additional
+1-2 minutes to load the world. You can check the game log for full status:
+
+```bash
+docker exec windrose-server tail -5 /home/steam/serverdata/R5/Saved/Logs/R5.log
+```
+
+When you see `Host server is ready for owner to connect`, players can join.
 Press `Ctrl+C` to stop watching (the server keeps running).
 
 ### Alternative: docker run (without Compose)
@@ -106,9 +137,11 @@ docker run -d \
   --restart unless-stopped \
   --network host \
   --memory 8g \
+  -e GAME_ARGS="-log -nullrhi" \
   -e UseDirectConnection=true \
   -e DirectConnectionServerPort=7777 \
   -e MaxPlayerCount=4 \
+  -e UserSelectedRegion=EU \
   -v serverdata:/home/steam/serverdata \
   -v serverconfig:/home/steam/serverconfig \
   ghcr.io/rndmjoker/gameserver-steam-windrose:latest
@@ -135,6 +168,13 @@ cp .env.example .env
 nano .env
 ```
 
+**Important settings to change:**
+- `ServerName` -- The name players see when connecting
+- `MaxPlayerCount` -- Maximum concurrent players (default: 4)
+- `Password` -- Leave empty for a public server, set a password for private
+- `UseDirectConnection` -- Set to `true` for IP:Port connections (recommended)
+
+Everything else works out of the box with default values.
 See [.env.example](.env.example) for the full list of available settings.
 
 ### 3. Build and start
@@ -148,6 +188,8 @@ docker compose up -d --build
 ```bash
 docker compose logs -f
 ```
+
+Wait until you see `Server started (PID: ..., Wine)` in the logs.
 
 ---
 
@@ -166,7 +208,7 @@ With `UseDirectConnection=true` (default), players connect via IP and port:
 With `UseDirectConnection=false`, the server generates an invite code:
 
 1. Check the server logs for the invite code: `docker compose logs | grep -i invite`
-2. Or look in `ServerDescription.json` inside the server data volume
+2. Or look in `R5/ServerDescription.json` inside the server data volume
 3. Players enter the invite code in **Play > Connect to Server**
 
 ---
@@ -188,7 +230,8 @@ for game servers because:
 | `7777` | UDP + TCP | Game port (direct connection) |
 
 If you have a firewall **outside** of Docker (e.g. on your hosting provider),
-make sure port `7777` is open for both UDP and TCP.
+make sure port `7777` is open for both UDP and TCP. Docker's host mode does
+NOT automatically open firewall ports on external firewalls.
 
 ---
 
@@ -199,10 +242,15 @@ The official documentation states:
 
 > *"Currently Windows-only, unfortunately."*
 
-This image uses Wine 11.0 with Xvfb (virtual framebuffer) to run
-`WindroseServer.exe` on Linux. This is the same approach described in the
+This image uses Wine 11.0 with Xvfb (virtual framebuffer) to run the server
+binary (`WindroseServer-Win64-Shipping.exe`) on Linux. The UE5 bootstrapper
+(`WindroseServer.exe`) does not work correctly under Wine, so we use the
+Shipping binary directly. This is the same approach described in the
 [official community guide](https://playwindrose.com/dedicated-server-guide/#wsg-wine)
 on the Windrose documentation page.
+
+The `-nullrhi` flag disables the render hardware interface (no GPU required),
+which is standard for headless UE5 dedicated servers.
 
 ---
 
@@ -319,6 +367,12 @@ Then restart:
 docker compose restart
 ```
 
+### Rebuild the image (self-build only)
+
+```bash
+docker compose up -d --build
+```
+
 ---
 
 ## Volumes
@@ -339,14 +393,49 @@ World saves are stored inside the server data volume at:
 R5/Saved/SaveProfiles/Default/RocksDB/<build_version>/Worlds/<WorldIslandId>/
 ```
 
+To back up your save games:
+
+```bash
+docker cp windrose-server:/home/steam/serverdata/R5/Saved ./backup
+```
+
 ---
 
-## Known Issues
+## Troubleshooting
 
-- **First start takes longer**: Wine prefix initialization + SteamCMD downloading
-  the full Windows game server takes 5-10 minutes depending on bandwidth
-- **SteamCMD retry**: The first SteamCMD run may fail with a configuration error.
-  This is handled automatically with a 3-attempt retry loop
+### First start takes a long time
+
+This is normal. On the first start, the container must:
+1. Create the Wine prefix and install Mono/Gecko (~60 seconds)
+2. Download the full Windows server via SteamCMD (~3 GB)
+
+Subsequent starts only verify the installation and start quickly.
+Check the logs for progress: `docker compose logs -f`
+
+### Server shows "healthy" but players cannot connect
+
+1. Check the server is running: `docker ps | grep windrose`
+2. Check the game port is listening: `ss -tulnp | grep 7777`
+3. Make sure port `7777` (UDP + TCP) is open in your hosting provider's firewall
+4. Verify `UseDirectConnection=true` is set in your environment
+
+### SteamCMD shows "Retrying..." for a long time
+
+Make sure `network_mode: host` is set in your `docker-compose.yml`.
+Docker's default bridge networking can break SteamCMD's WebSocket
+connections.
+
+### View crash logs
+
+```bash
+docker logs windrose-server 2>&1 | tail -50
+```
+
+Game-specific UE5 logs are inside the container:
+
+```bash
+docker exec windrose-server cat /home/steam/serverdata/R5/Saved/Logs/R5.log
+```
 
 ---
 
@@ -358,9 +447,17 @@ framework which provides:
 - Automatic SteamCMD game updates on every container start
 - Hook-based entrypoint for game-specific logic
 - Wine 11.0 + Xvfb for Windows server support
+- Silent Wine Mono/Gecko installation (no GUI dialogs)
 - Intelligent healthcheck (detects update vs. running phase)
-- Timestamped log output
+- Timestamped log output with progress indicators
 - SteamCMD retry logic (3 attempts with auto-recovery)
+
+### How the config system works
+
+1. [hooks/defaults.sh](hooks/defaults.sh) sets defaults for ALL parameters
+2. Your environment variables override only the settings you change
+3. [hooks/post-config.sh](hooks/post-config.sh) generates `R5/ServerDescription.json` from environment variables
+4. PersistentServerId and InviteCode are preserved across restarts
 
 ---
 
