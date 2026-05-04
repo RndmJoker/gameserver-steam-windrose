@@ -16,7 +16,10 @@ SERVER_DIR="${STEAM_INSTALL_DIR:-/home/steam/serverdata}"
 CONFIG_FILE="${SERVER_DIR}/R5/ServerDescription.json"
 
 # ── Generate ServerDescription.json ─────────────────────────
-# Only generate if server files exist (after SteamCMD download)
+# Create target directory if it does not exist yet (first start,
+# before SteamCMD has downloaded the game files).
+mkdir -p "$(dirname "${CONFIG_FILE}")"
+
 if [ -d "${SERVER_DIR}" ]; then
     log "Generating Windrose ServerDescription.json..."
 

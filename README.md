@@ -54,10 +54,12 @@ Create a file called `docker-compose.yml` with the following content:
 ```yaml
 services:
   windrose:
-    image: ghcr.io/rndmjoker/gameserver-steam-windrose:latest
+    image: rndmjoker/gameserver-steam-windrose:latest
     container_name: windrose-server
     restart: unless-stopped
     network_mode: host
+    security_opt:
+      - seccomp=unconfined
     mem_limit: 8g
     volumes:
       - serverdata:/home/steam/serverdata
@@ -136,6 +138,7 @@ docker run -d \
   --name windrose-server \
   --restart unless-stopped \
   --network host \
+  --security-opt seccomp=unconfined \
   --memory 8g \
   -e GAME_ARGS="-log -nullrhi" \
   -e UseDirectConnection=true \
@@ -144,7 +147,7 @@ docker run -d \
   -e UserSelectedRegion=EU \
   -v serverdata:/home/steam/serverdata \
   -v serverconfig:/home/steam/serverconfig \
-  ghcr.io/rndmjoker/gameserver-steam-windrose:latest
+  rndmjoker/gameserver-steam-windrose:latest
 ```
 
 ---

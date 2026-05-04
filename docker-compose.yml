@@ -13,13 +13,19 @@
 services:
   windrose:
     # -- Use ONE of the following: --
-    # For pre-built image (pull from registry):
+    # For pre-built image from Docker Hub (default):
+    image: rndmjoker/gameserver-steam-windrose:latest
+    # Alternative: GitHub Container Registry:
     # image: ghcr.io/rndmjoker/gameserver-steam-windrose:latest
     # For local build (requires Dockerfile):
-    build: .
+    # build: .
     container_name: windrose-server
     restart: unless-stopped
     network_mode: host
+    # Wine requires syscalls that Docker's default seccomp profile blocks
+    # on some hosts. Without this, wineboot may hang during prefix creation.
+    security_opt:
+      - seccomp=unconfined
     volumes:
       - serverdata:/home/steam/serverdata
       - serverconfig:/home/steam/serverconfig
