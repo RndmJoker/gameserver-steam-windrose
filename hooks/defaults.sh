@@ -39,3 +39,7 @@
 : "${CombatDifficulty:=Normal}"
 : "${SharedQuests:=true}"
 : "${EasyExplore:=false}"
+
+# ── Backup ──────────────────────────────────────────────────
+# Automatically backup saves on container start (keeps last 5)
+: "${AUTOBACKUP:=true}"

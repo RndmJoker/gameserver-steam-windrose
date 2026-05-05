@@ -385,21 +385,49 @@ restarts and rebuilds.
 
 | Volume | Container Path | Contents |
 |--------|---------------|----------|
-| `serverdata` | `/home/steam/serverdata` | Game files, save games, SteamCMD data |
-| `serverconfig` | `/home/steam/serverconfig` | Config templates and generated configs |
+| `serverdata` | `/home/steam/serverdata` | Game files, save games, logs, backups |
+| `serverconfig` | `/home/steam/serverconfig` | Config templates |
 
-### Save Game Location
+### Important Directories inside serverdata
 
-World saves are stored inside the server data volume at:
+| Path | Contents |
+|------|----------|
+| `R5/ServerDescription.json` | Server config (name, password, invite code) |
+| `R5/Saved/SaveProfiles/Default/RocksDB_v2/` | World saves (RocksDB database) |
+| `R5/Saved/SaveProfiles/Default/RocksDB_v2_Backups/` | Game-internal automatic backups |
+| `R5/Saved/Logs/` | UE5 game logs (R5.log) |
+| `backups/` | Docker auto-backup snapshots (timestamped) |
 
+### Optional: Bind-Mount Specific Directories
+
+For direct host access to saves, logs, or backups, bind-mount them individually:
+
+```yaml
+    volumes:
+      - serverdata:/home/steam/serverdata
+      - serverconfig:/home/steam/serverconfig
+      - ./saves:/home/steam/serverdata/R5/Saved/SaveProfiles
+      - ./logs:/home/steam/serverdata/R5/Saved/Logs
+      - ./backups:/home/steam/serverdata/backups
 ```
-R5/Saved/SaveProfiles/Default/RocksDB/<build_version>/Worlds/<WorldIslandId>/
-```
 
-To back up your save games:
+### Automatic Backup
+
+The container automatically backs up world saves on every start
+when `AUTOBACKUP=true` (default). Backups are timestamped and the last 5
+are kept. Old backups are automatically removed.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AUTOBACKUP` | `true` | Auto-backup saves on container start |
+
+Backups are stored in `/home/steam/serverdata/backups/`.
+
+### Manual Backup
 
 ```bash
-docker cp windrose-server:/home/steam/serverdata/R5/Saved ./backup
+# Copy the entire Saved directory to the host
+docker cp windrose-server:/home/steam/serverdata/R5/Saved ./windrose-backup-$(date +%Y%m%d)
 ```
 
 ---

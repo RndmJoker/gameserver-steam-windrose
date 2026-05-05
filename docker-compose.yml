@@ -27,8 +27,15 @@ services:
     security_opt:
       - seccomp=unconfined
     volumes:
+      # Game files (SteamCMD downloads, server binary)
       - serverdata:/home/steam/serverdata
+      # Config templates
       - serverconfig:/home/steam/serverconfig
+      # Saves, logs, and backups are inside serverdata.
+      # To bind-mount them separately for easier host access:
+      # - ./saves:/home/steam/serverdata/R5/Saved/SaveProfiles
+      # - ./logs:/home/steam/serverdata/R5/Saved/Logs
+      # - ./backups:/home/steam/serverdata/backups
     # When using bridge networking instead of host mode, comment out
     # network_mode above and uncomment ports below. The left side is the
     # external port (changeable), the right side is the internal port
@@ -77,6 +84,10 @@ services:
       - CombatDifficulty=Normal
       - SharedQuests=true
       - EasyExplore=false
+
+      # ── Backup ─────────────────────────────────────────────
+      # Auto-backup saves on every container start (keeps last 5)
+      - AUTOBACKUP=true
 
 volumes:
   serverdata:
